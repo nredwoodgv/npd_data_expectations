@@ -3,14 +3,20 @@
 
 # Core dependencies
 sqlalchemy>=2.0.0
-psycopg>=3.0.0
+psycopg[binary]>=3.0.0
 duckdb>=0.9.0
+duckdb-engine>=0.9.0          # SQLAlchemy dialect for DuckDB (tests run SQL via engine)
+python-dotenv>=1.0.0
+pydantic>=2.0.0
 httpx>=0.24.0
 fhir.resources>=7.0.0
 
-# Optional but recommended
+# Data validation — PINNED: InLaw uses the GX 0.18 fluent API
+# (context.sources.pandas_default / validator.active_batch.data.dataframe);
+# GX 1.x renamed .sources and breaks the SQL->GX path.
 pandas>=2.0.0
-great-expectations>=0.18.0
+numpy<2                       # required by the GX 0.18 line
+great-expectations==0.18.22
 fhir4ds>=0.1.0
 
 # Neo4j analysis (for analysis_neo4j subproject)

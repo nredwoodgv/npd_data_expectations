@@ -216,3 +216,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# NPDV-554: never commit creds or data
+.env
+*.duckdb
+*.duckdb.wal
+*.ndjson
+*.ndjson.zst
+nppes_data/
+nppes*.csv
+*.pgdump
+data_cache/
+saw_cache/
