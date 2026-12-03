@@ -2,12 +2,23 @@
 """Run every *_expectations/ InLaw suite against the configured database. (NPDV-554)
 
 Usage:
-    # load env from .env (DATABASE_URL, DB_SCHEMA, optionally DUCKDB_CACHE_DIR)
-    python run_all_expectations.py
+    DUCKDB_FILE=saw_cache/npd.duckdb NPD_PROFILE=nationwide python run_all_expectations.py
 
-The FHIRTableSaw substrate (git submodule `fhir_tablesaw`) supplies src/utils/inlaw,
-src/utils/dbtable, src/utils/duckdb_helper and src/fhir_tablesaw_3tier. Load data first
-with `fhir_tablesaw/scripts/go_fast.py <ndjson_dir> --upload`.
+Env:
+    DUCKDB_FILE        consolidated DuckDB with fhir_resources(id, resource JSON)
+    DUCKDB_CACHE_DIR   dir of per-resource {Type}.duckdb files (DuckDBHelper tests)
+    NPD_PROFILE        "nationwide" (default; count thresholds ~ national baselines)
+                       or "small" (wide bounds for a laptop/state subset)
+
+Data prep:
+    # 1. laptop / single-state set:
+    fhir_tablesaw/scripts/go_fast.py <ndjson_dir>          # per-resource DuckDBs
+    python consolidate_duckdb.py <ndjson_dir> saw_cache/npd.duckdb
+    NPD_PROFILE=small python run_all_expectations.py
+    # 2. nationwide / cloud (big machine): download the 8 files from
+    #    directory.cms.gov/downloads, decompress one-at-a-time (~42GB raw),
+    #    go_fast each, consolidate, then NPD_PROFILE=nationwide. The count
+    #    thresholds in build_config() are set to the known national baselines.
 """
 import os
 import sys
@@ -23,10 +34,37 @@ from src.fhir_tablesaw_3tier.env import load_dotenv  # noqa: E402
 from src.utils.inlaw import InLaw  # noqa: E402
 
 
-def build_config(schema, cache_dir):
-    """Config consumed by the InLaw tests. Table names are FHIRTableSaw's singular
-    names; count bounds are wide for small datasets and tightened for nationwide."""
+# Count baselines from the nationwide directory.cms.gov download (2026-11, verified
+# in NPDV-528): Practitioner 7.54M, PractitionerRole 11.19M, Location 2.57M,
+# Organization 2.07M, Endpoint 1.27M, OrganizationAffiliation 495k, HealthcareService
+# 54k, InsurancePlan 7.5k. Ranges are ~baseline ±45% to flag major ingestion drift.
+def build_config(schema, cache_dir, profile="nationwide"):
+    """Config consumed by the InLaw tests.
+
+    profile="nationwide" sets count/volume bounds to realistic ranges around the
+    known national baselines; profile="small" uses wide bounds so a tiny
+    laptop/state dataset still runs green. Ratio thresholds (gender, language,
+    URL quality, etc.) are percentages and the same for both profiles.
+    """
     big = 10_000_000_000
+    if profile == "small":
+        counts = {
+            "min_expected_rows": 1, "max_expected_rows": big,
+            "min_total_practitioners": 1, "max_total_practitioners": big,
+            "min_total_organizations": 1, "max_total_organizations": big,
+            "min_total_locations": 1, "max_total_locations": big,
+            "min_provider_orgs": 0, "max_provider_orgs": big,
+            "min_taxonomy_codes": 0, "max_taxonomy_codes": big,
+        }
+    else:  # nationwide
+        counts = {
+            "min_expected_rows": 4_000_000, "max_expected_rows": 12_000_000,       # Practitioner ~7.54M
+            "min_total_practitioners": 4_000_000, "max_total_practitioners": 12_000_000,
+            "min_total_organizations": 1_000_000, "max_total_organizations": 4_000_000,  # ~2.07M
+            "min_total_locations": 1_300_000, "max_total_locations": 5_000_000,    # ~2.57M
+            "min_provider_orgs": 300_000, "max_provider_orgs": 3_000_000,
+            "min_taxonomy_codes": 5_000_000, "max_taxonomy_codes": 30_000_000,     # ~11.19M roles x specialties
+        }
     return {
         "schema": schema,
         # FHIRTableSaw produces singular table names
@@ -37,15 +75,9 @@ def build_config(schema, cache_dir):
         "endpoint_table": "endpoint",
         "practitioner_role_table": "practitioner_role",
         "organization_affiliation_table": "organization_affiliation",
-        # count bounds
-        "min_expected_rows": 1, "max_expected_rows": big,
-        "min_total_practitioners": 1, "max_total_practitioners": big,
-        "min_total_organizations": 1, "max_total_organizations": big,
-        "min_provider_orgs": 0, "max_provider_orgs": big,
-        "min_taxonomy_codes": 1, "max_taxonomy_codes": big,
-        "min_total_locations": 1, "max_total_locations": big,
         # DuckDB raw-resource path (per-resource {resource_type}.duckdb with fhir_resources)
         "cache_dir": cache_dir, "duckdb_path": cache_dir,
+        **counts,
     }
 
 
@@ -57,7 +89,9 @@ def main():
     engine = create_engine(f"duckdb:///{duckdb_file}")
     schema = "main"  # DuckDB default schema
     cache_dir = os.environ.get("DUCKDB_CACHE_DIR", os.path.dirname(duckdb_file))
-    config = build_config(schema, cache_dir)
+    profile = os.environ.get("NPD_PROFILE", "nationwide")  # "nationwide" | "small"
+    config = build_config(schema, cache_dir, profile)
+    print(f"profile={profile}")
 
     dirs = sorted(d for d in glob.glob(os.path.join(ROOT, "*_expectations")) if os.path.isdir(d))
     total = {"passed": 0, "failed": 0, "errors": 0}

@@ -29,22 +29,23 @@ class ValidatePhysicianTypeRanking(InLaw):
         if config is None:
             return "SKIPPED: No config provided"
         
-        # Query for physician counts by NUCC taxonomy code
+        # Physicians by NUCC taxonomy = distinct practitioner references per taxonomy
+        # code, from PractitionerRole alone. (Avoids a practitioner x role cross-join on
+        # a LIKE reference, which cannot hash-join and hangs at nationwide scale.)
         sql = """
-            SELECT 
-                json_extract_string(coding, '$.code') AS nucc_code,
-                json_extract_string(coding, '$.display') AS nucc_display,
-                COUNT(DISTINCT json_extract_string(pract.resource, '$.id')) AS physician_count
-            FROM fhir_resources AS pract,
-                 fhir_resources AS role,
-                 unnest(json_extract(role.resource, '$.specialty[*]')) AS specialty,
-                 unnest(json_extract(specialty, '$.coding[*]')) AS coding
-            WHERE json_extract_string(pract.resource, '$.resourceType') = 'Practitioner'
-              AND json_extract_string(role.resource, '$.resourceType') = 'PractitionerRole'
-              AND json_extract_string(role.resource, '$.practitioner.reference') LIKE '%' || json_extract_string(pract.resource, '$.id')
-              AND json_extract_string(coding, '$.system') LIKE '%axonomy%'
-              AND json_extract_string(coding, '$.code') IS NOT NULL
-            GROUP BY json_extract_string(coding, '$.code'), json_extract_string(coding, '$.display')
+            SELECT nucc_code, nucc_display, COUNT(DISTINCT practitioner_ref) AS physician_count
+            FROM (
+                SELECT json_extract_string(coding, '$.code') AS nucc_code,
+                       json_extract_string(coding, '$.display') AS nucc_display,
+                       json_extract_string(role.resource, '$.practitioner.reference') AS practitioner_ref
+                FROM fhir_resources AS role,
+                     unnest(json_extract(role.resource, '$.specialty[*]')) AS specialty,
+                     unnest(json_extract(specialty, '$.coding[*]')) AS coding
+                WHERE json_extract_string(role.resource, '$.resourceType') = 'PractitionerRole'
+                  AND json_extract_string(coding, '$.system') LIKE '%axonomy%'
+                  AND json_extract_string(coding, '$.code') IS NOT NULL
+            )
+            GROUP BY nucc_code, nucc_display
             ORDER BY physician_count DESC
             LIMIT 10
         """
