@@ -6,6 +6,8 @@ symlink is unavailable (e.g. Windows), and so pytest collection works from root.
 """
 import os, sys
 _ROOT = os.path.dirname(os.path.abspath(__file__))
-for _p in (_ROOT, os.path.join(_ROOT, "fhir_tablesaw")):
+# repo root resolves `src.*` (via the src -> fhir_tablesaw/src symlink);
+# fhir_tablesaw/src resolves the submodule's internal `fhir_tablesaw_3tier.*` / `utils.*` imports.
+for _p in (_ROOT, os.path.join(_ROOT, "fhir_tablesaw", "src")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
