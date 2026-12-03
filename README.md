@@ -102,3 +102,42 @@ class ValidateMyData(InLaw):
 - [AI_Instructions/OtherTests.md](AI_Instructions/OtherTests.md) - Proposed interoperability/trust tests
 - [AI_Instructions/PortInLaw.md](AI_Instructions/PortInLaw.md) - History of the InLaw port
 - [AI_Instructions/ReadMe.md](AI_Instructions/ReadMe.md) - Default AI tooling policy
+
+---
+
+## Running the expectations (NPDV-554)
+
+The expectations run against a DuckDB `fhir_resources(id, resource JSON)` table built
+from NDH / Plan-Net NDJSON by the [FHIRTableSaw](https://github.com/ftrotter-gov/FHIRTableSaw)
+submodule.
+
+### First-time setup
+```bash
+git clone --recurse-submodules https://github.com/ftrotter-gov/npd_data_expectations.git
+cd npd_data_expectations
+git submodule update --init            # pulls fhir_tablesaw/ (the src/ substrate)
+python3.12 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt        # pins great-expectations==0.18.22 + numpy<2
+```
+`src/` is a symlink to `fhir_tablesaw/src` (a `conftest.py` path-bootstrap covers
+platforms without symlinks).
+
+### Load data and run
+```bash
+# 1. a laptop / single-state NDJSON set (fast):
+python fhir_tablesaw/scripts/go_fast.py /path/to/ndjson_dir       # -> per-resource DuckDBs
+python consolidate_duckdb.py /path/to/ndjson_dir saw_cache/npd.duckdb
+DUCKDB_FILE=saw_cache/npd.duckdb DUCKDB_CACHE_DIR=/path/to/ndjson_dir \
+  NPD_PROFILE=small python run_all_expectations.py
+
+# 2. nationwide (big machine): download the 8 files from directory.cms.gov/downloads,
+#    decompress (~42GB raw), go_fast each, consolidate, then NPD_PROFILE=nationwide.
+```
+
+### NPDV-434 pharmacy ↔ NPPES
+```bash
+python load_nppes_pharmacy.py --duckdb saw_cache/npd.duckdb --fixture      # or --puf <NPPES CSV>
+```
+
+### Add your own expectation
+See [ADDING_EXPECTATIONS.md](ADDING_EXPECTATIONS.md) — it's a copy-paste InLaw class.
