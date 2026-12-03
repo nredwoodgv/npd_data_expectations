@@ -81,7 +81,7 @@ class ValidateContactCompleteness(InLaw):
             SELECT COUNT(DISTINCT json_extract_string(org.resource, '$.id'))
                 AS orgs_with_any_contact
             FROM fhir_resources AS org,
-                 unnest(json_extract(org.resource, '$.telecom'))
+                 unnest(json_extract(org.resource, '$.telecom[*]'))
                      AS telecom_entry
             WHERE json_extract_string(org.resource, '$.resourceType')
                       = 'Organization'
@@ -97,7 +97,7 @@ class ValidateContactCompleteness(InLaw):
             SELECT COUNT(DISTINCT json_extract_string(org.resource, '$.id'))
                 AS orgs_with_non_fax_contact
             FROM fhir_resources AS org,
-                 unnest(json_extract(org.resource, '$.telecom'))
+                 unnest(json_extract(org.resource, '$.telecom[*]'))
                      AS telecom_entry
             WHERE json_extract_string(org.resource, '$.resourceType')
                       = 'Organization'

@@ -201,7 +201,7 @@ class ValidateCredentialRichness(InLaw):
         """
         base_from = """
             FROM fhir_resources,
-                 unnest(json_extract(resource, '$.qualification'))
+                 unnest(json_extract(resource, '$.qualification[*]'))
                      AS qualification_entry
             WHERE json_extract_string(resource, '$.resourceType')
                   = 'Practitioner'

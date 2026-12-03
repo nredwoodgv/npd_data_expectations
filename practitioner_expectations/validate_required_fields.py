@@ -25,17 +25,12 @@ class ValidateResourceUuid(InLaw):
         if config is None:
             return "SKIPPED: No config provided"
         
-        # Build table reference
-        practitioner_DBTable = DBTable(
-            schema=config.get('schema', 'public'),
-            table=config.get('practitioner_table', 'practitioners')
-        )
-        
-        # Query for null resource_uuids
-        sql = f"""
+        # fhir_resources JSON: the resource id stands in for resource_uuid
+        sql = """
             SELECT COUNT(*) AS null_uuid_count
-            FROM {practitioner_DBTable}
-            WHERE resource_uuid IS NULL
+            FROM fhir_resources
+            WHERE json_extract_string(resource, '$.resourceType') = 'Practitioner'
+              AND json_extract_string(resource, '$.id') IS NULL
         """
         gx_df = InLaw.to_gx_dataframe(sql, engine)
         
@@ -71,26 +66,17 @@ class ValidateLastName(InLaw):
         if config is None:
             return "SKIPPED: No config provided"
         
-        # Build table reference
-        practitioner_DBTable = DBTable(
-            schema=config.get('schema', 'public'),
-            table=config.get('practitioner_table', 'practitioners')
-        )
-        
-        # Query for practitioners without last names
-        sql = f"""
+        # Practitioner.name[0].family in the fhir_resources JSON
+        sql = """
             SELECT COUNT(*) AS missing_last_name_count
-            FROM {practitioner_DBTable}
-            WHERE last_name IS NULL OR TRIM(last_name) = ''
+            FROM fhir_resources
+            WHERE json_extract_string(resource, '$.resourceType') = 'Practitioner'
+              AND (json_extract_string(resource, '$.name[0].family') IS NULL
+                   OR TRIM(json_extract_string(resource, '$.name[0].family')) = '')
         """
         gx_df = InLaw.to_gx_dataframe(sql, engine)
-        
-        # Allow some flexibility - let's say max 5% can be missing
-        # Get total count first to calculate threshold
-        total_sql = f"SELECT COUNT(*) AS total_count FROM {practitioner_DBTable}"
-        total_gx_df = InLaw.to_gx_dataframe(total_sql, engine)
-        
-        # For now, expect exactly 0 missing last names (can adjust threshold later)
+
+        # expect 0 missing last names (threshold can be relaxed via config later)
         result = gx_df.expect_column_values_to_be_between(
             column="missing_last_name_count",
             min_value=0,

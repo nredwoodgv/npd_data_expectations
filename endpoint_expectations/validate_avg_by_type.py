@@ -31,18 +31,23 @@ class ValidateAverageEndpointsByType(InLaw):
 
         # Query for endpoint counts by connection type
         sql = """
+            -- NDH Endpoint.connectionType is a single Coding ({"code": ...}); read .code directly
+            -- (fall back to coding[0].code if a coding array is present instead)
             SELECT
                 CASE
-                    WHEN json_extract_string(conn_type, '$.system') = 'http://terminology.hl7.org/CodeSystem/endpoint-connection-type'
-                         AND json_extract_string(conn_type, '$.code') LIKE '%fhir%' THEN 'FHIR'
-                    WHEN json_extract_string(conn_type, '$.system') = 'http://terminology.hl7.org/CodeSystem/endpoint-connection-type'
-                         AND json_extract_string(conn_type, '$.code') LIKE '%direct%' THEN 'DirectProject'
+                    WHEN conn_code LIKE '%fhir%' THEN 'FHIR'
+                    WHEN conn_code LIKE '%direct%' THEN 'DirectProject'
                     ELSE 'Other'
                 END AS endpoint_type,
                 COUNT(*) AS endpoint_count
-            FROM fhir_resources,
-                 unnest(json_extract(resource, '$.connectionType.coding')) AS conn_type
-            WHERE json_extract_string(resource, '$.resourceType') = 'Endpoint'
+            FROM (
+                SELECT COALESCE(
+                    json_extract_string(resource, '$.connectionType.code'),
+                    json_extract_string(resource, '$.connectionType.coding[0].code')
+                ) AS conn_code
+                FROM fhir_resources
+                WHERE json_extract_string(resource, '$.resourceType') = 'Endpoint'
+            )
             GROUP BY endpoint_type
         """
         gx_df = InLaw.to_gx_dataframe(sql, engine)

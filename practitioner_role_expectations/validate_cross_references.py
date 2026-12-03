@@ -282,7 +282,7 @@ class ValidateCrossReferences(InLaw):
         total_sql = """
             SELECT COUNT(*) AS total_endpoint_refs
             FROM fhir_resources AS practitioner_role,
-                 unnest(json_extract(practitioner_role.resource, '$.endpoint')) AS endpoint_ref
+                 unnest(json_extract(practitioner_role.resource, '$.endpoint[*]')) AS endpoint_ref
             WHERE json_extract_string(practitioner_role.resource, '$.resourceType') = 'PractitionerRole'
               AND json_extract_string(endpoint_ref, '$.reference') IS NOT NULL
         """
@@ -296,7 +296,7 @@ class ValidateCrossReferences(InLaw):
         broken_sql = """
             SELECT COUNT(*) AS broken_endpoint_ref_count
             FROM fhir_resources AS practitioner_role,
-                 unnest(json_extract(practitioner_role.resource, '$.endpoint')) AS endpoint_ref
+                 unnest(json_extract(practitioner_role.resource, '$.endpoint[*]')) AS endpoint_ref
             WHERE json_extract_string(practitioner_role.resource, '$.resourceType') = 'PractitionerRole'
               AND json_extract_string(endpoint_ref, '$.reference') IS NOT NULL
               AND NOT EXISTS (

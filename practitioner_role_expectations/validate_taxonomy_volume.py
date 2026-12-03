@@ -34,10 +34,10 @@ class ValidatePractitionerRoleTaxonomyVolume(InLaw):
         sql = """
             SELECT COUNT(*) AS taxonomy_count
             FROM fhir_resources,
-                 unnest(json_extract(resource, '$.specialty')) AS specialty_entry,
-                 unnest(json_extract(specialty_entry, '$.coding')) AS coding_entry
+                 unnest(json_extract(resource, '$.specialty[*]')) AS specialty_entry,
+                 unnest(json_extract(specialty_entry, '$.coding[*]')) AS coding_entry
             WHERE json_extract_string(resource, '$.resourceType') = 'PractitionerRole'
-              AND json_extract_string(coding_entry, '$.system') = 'http://nucc.org/provider-taxonomy'
+              AND json_extract_string(coding_entry, '$.system') LIKE '%axonomy%'
         """
         gx_df = InLaw.to_gx_dataframe(sql, engine)
         

@@ -73,10 +73,16 @@ def main():
         print(f"\n===== {name} ({len(files)} files) =====")
         try:
             r = InLaw.run_all(engine=engine, inlaw_files=files, config=config)
-        except Exception as e:  # run_all raises InlawError when failures occur
+        except Exception as e:  # run_all raises InlawError when failures occur; parse the summary
             r = getattr(e, "results", None) or {}
-            if not r:
-                print(f"  [run_all raised] {type(e).__name__}: {str(e)[:200]}")
+            if not isinstance(r, dict) or not r:
+                import re as _re
+                m = _re.search(r"(\d+) passed(?:.*?(\d+) failed)?(?:.*?(\d+) errors)?", str(e))
+                if m:
+                    r = {"passed": int(m.group(1)), "failed": int(m.group(2) or 0), "errors": int(m.group(3) or 0)}
+                else:
+                    r = {"passed": 0, "failed": 0, "errors": 0}
+                    print(f"  [run_all raised] {type(e).__name__}: {str(e)[:150]}")
         for k in total:
             total[k] += int(r.get(k, 0)) if isinstance(r, dict) else 0
         if isinstance(r, dict) and r:

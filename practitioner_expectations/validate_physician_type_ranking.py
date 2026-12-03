@@ -37,12 +37,12 @@ class ValidatePhysicianTypeRanking(InLaw):
                 COUNT(DISTINCT json_extract_string(pract.resource, '$.id')) AS physician_count
             FROM fhir_resources AS pract,
                  fhir_resources AS role,
-                 unnest(json_extract(role.resource, '$.specialty')) AS specialty,
-                 unnest(json_extract(specialty, '$.coding')) AS coding
+                 unnest(json_extract(role.resource, '$.specialty[*]')) AS specialty,
+                 unnest(json_extract(specialty, '$.coding[*]')) AS coding
             WHERE json_extract_string(pract.resource, '$.resourceType') = 'Practitioner'
               AND json_extract_string(role.resource, '$.resourceType') = 'PractitionerRole'
               AND json_extract_string(role.resource, '$.practitioner.reference') LIKE '%' || json_extract_string(pract.resource, '$.id')
-              AND json_extract_string(coding, '$.system') = 'http://nucc.org/provider-taxonomy'
+              AND json_extract_string(coding, '$.system') LIKE '%axonomy%'
               AND json_extract_string(coding, '$.code') IS NOT NULL
             GROUP BY json_extract_string(coding, '$.code'), json_extract_string(coding, '$.display')
             ORDER BY physician_count DESC

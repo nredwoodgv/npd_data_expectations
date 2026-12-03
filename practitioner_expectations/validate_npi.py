@@ -25,18 +25,15 @@ class ValidateNpiFormat(InLaw):
         if config is None:
             return "SKIPPED: No config provided"
         
-        # Build table reference
-        practitioner_DBTable = DBTable(
-            schema=config.get('schema', 'public'),
-            table=config.get('practitioner_table', 'practitioners')
-        )
-        
-        # Query for invalid NPIs (not 10 digits when non-null)
-        sql = f"""
-            SELECT COUNT(*) AS invalid_npi_count
-            FROM {practitioner_DBTable}
-            WHERE npi IS NOT NULL
-              AND LENGTH(npi) != 10
+        # NPI lives in Practitioner.identifier[] (system .../npi) in the fhir_resources JSON
+        sql = """
+            SELECT COUNT(*) AS invalid_npi_count FROM (
+              SELECT json_extract_string(i, '$.value') AS npi FROM (
+                SELECT unnest(json_extract(resource, '$.identifier[*]')) AS i
+                FROM fhir_resources
+                WHERE json_extract_string(resource, '$.resourceType') = 'Practitioner'
+              ) WHERE json_extract_string(i, '$.system') LIKE '%/npi%'
+            ) WHERE npi IS NOT NULL AND LENGTH(npi) != 10
         """
         gx_df = InLaw.to_gx_dataframe(sql, engine)
         
@@ -72,21 +69,17 @@ class ValidateNpiUniqueness(InLaw):
         if config is None:
             return "SKIPPED: No config provided"
         
-        # Build table reference
-        practitioner_DBTable = DBTable(
-            schema=config.get('schema', 'public'),
-            table=config.get('practitioner_table', 'practitioners')
-        )
-        
-        # Query for duplicate NPIs
-        sql = f"""
-            SELECT COUNT(*) AS duplicate_npi_count
-            FROM (
-                SELECT npi, COUNT(*) AS npi_count
-                FROM {practitioner_DBTable}
-                WHERE npi IS NOT NULL
-                GROUP BY npi
-                HAVING COUNT(*) > 1
+        # NPI lives in Practitioner.identifier[] (system .../npi) in the fhir_resources JSON
+        sql = """
+            SELECT COUNT(*) AS duplicate_npi_count FROM (
+              SELECT npi, COUNT(*) AS npi_count FROM (
+                SELECT json_extract_string(i, '$.value') AS npi FROM (
+                  SELECT unnest(json_extract(resource, '$.identifier[*]')) AS i
+                  FROM fhir_resources
+                  WHERE json_extract_string(resource, '$.resourceType') = 'Practitioner'
+                ) WHERE json_extract_string(i, '$.system') LIKE '%/npi%'
+              ) WHERE npi IS NOT NULL
+              GROUP BY npi HAVING COUNT(*) > 1
             ) AS duplicates
         """
         gx_df = InLaw.to_gx_dataframe(sql, engine)

@@ -39,7 +39,7 @@ class ValidateProviderTypeOrganizations(InLaw):
               AND list_contains(
                   list_transform(
                       json_extract(resource, '$.type[*].coding[*].code'),
-                      x -> json_extract_string(x, '$')
+                      lambda x: json_extract_string(x, '$')
                   ),
                   'prov'
               )
