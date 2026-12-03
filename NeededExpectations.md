@@ -84,3 +84,8 @@ The expectation should compare the current count to an accepted baseline or rang
 This test calculates the average number of endpoints by endpoint type, specifically focusing on FHIR and DirectTrust. The goal is to understand how electronic connectivity is distributed across those two major endpoint classes and whether each type remains within a plausible range over time.
 
 This expectation should report separate averages for FHIR and DirectTrust and compare them to known-good historical values. It is especially useful for detecting one-sided ingestion failures where one endpoint class continues to load correctly while the other silently degrades.
+
+## NPDV-434. Pharmacy searches should match NPPES
+This test verifies that a provider-directory search for organizational providers carrying one or more Pharmacy NUCC taxonomy codes (NUCC grouping `3336*`) returns at least the complete set of pharmacy organizations present in the raw NPPES PUF. The NPD pharmacy-org set (Organizations whose `type.coding` carries a `3336*` code, keyed by NPI) must COVER the NPPES pharmacy-org set (entity type 2, taxonomy `3336*`).
+
+Reference data is loaded into `nppes_pharmacy_org(npi)` by `load_nppes_pharmacy.py` (`--puf <NPPES CSV>` for the real public PUF, or `--fixture` for tests). A shortfall (NPPES NPIs missing from NPD) beyond `max_pharmacy_shortfall` (default 0) fails the expectation and lists the missing NPIs.

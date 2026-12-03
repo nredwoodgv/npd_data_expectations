@@ -77,6 +77,8 @@ def build_config(schema, cache_dir, profile="nationwide"):
         "organization_affiliation_table": "organization_affiliation",
         # DuckDB raw-resource path (per-resource {resource_type}.duckdb with fhir_resources)
         "cache_dir": cache_dir, "duckdb_path": cache_dir,
+        # NPDV-434: NPD must cover the full NPPES pharmacy-org set (0 = strict)
+        "max_pharmacy_shortfall": 0,
         **counts,
     }
 
